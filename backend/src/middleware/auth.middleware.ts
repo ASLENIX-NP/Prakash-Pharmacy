@@ -81,6 +81,20 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
   }
 }
 
+// Memberships are a normal counter workflow, but account administration and
+// member void/restore actions remain admin-only.
+export function requireMembershipAccess(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const role = req.user?.role?.trim().toLowerCase();
+  if (role !== "admin" && role !== "staff") {
+    res.status(403).json({
+      success: false,
+      message: "Forbidden. Staff or admin privileges required.",
+    });
+    return;
+  }
+  next();
+}
+
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   if (!req.user || req.user.role.toLowerCase() !== "admin") {
     res.status(403).json({

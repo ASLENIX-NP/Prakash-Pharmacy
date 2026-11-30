@@ -132,7 +132,7 @@ export const MembershipRegistration: React.FC<Props> = ({ onRegistered }) => {
         <UserPlus className="mt-0.5 h-6 w-6 text-teal-700" aria-hidden="true" />
         <div>
           <h2 className="text-lg font-extrabold text-slate-900">Register New Member</h2>
-          <p className="text-sm text-slate-500">Only explicit admin registration creates membership. POS and OPD visits without membership are still allowed.</p>
+          <p className="text-sm text-slate-500">Staff and administrators can register members after verifying their details. POS and OPD visits without membership are still allowed.</p>
         </div>
       </div>
 

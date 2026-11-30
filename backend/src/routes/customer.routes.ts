@@ -3,12 +3,14 @@ import { prisma } from "../db.js";
 import {
   requireAuth,
   requireAdmin,
+  requireMembershipAccess,
+  type AuthenticatedRequest,
 } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
 // MEMBERSHIP REGISTRATION: 127D
-// Only explicit admin registration grants membership. POS/OPD must not enroll customers.
+// Only deliberate registration by staff/admin grants membership; POS/OPD cannot enroll customers automatically.
 // Existing customer profiles require a separate, deliberate confirmation; never merge by phone alone.
 const normalizeMemberName = (value: string): string =>
   value.trim().replace(/\s+/g, " ");
@@ -34,7 +36,7 @@ class MembershipRegistrationConflict extends Error {
 router.post(
   "/members",
   requireAuth,
-  requireAdmin,
+  requireMembershipAccess,
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     if (
@@ -228,7 +230,7 @@ router.post(
         });
         return;
       }
-      console.error("Admin membership registration failed:", error);
+      console.error("Membership registration failed:", error);
       res.status(500).json({
         success: false,
         message: "Unable to register membership.",
@@ -290,12 +292,12 @@ router.get(
   }
 );
 
-// Customer directory is restricted to administrators.
+// Registered member directory is available to staff and admins; voided entries are admin-only.
 router.get(
   "/",
   requireAuth,
-  requireAdmin,
-  async (req: Request, res: Response): Promise<void> => {
+  requireMembershipAccess,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const search =
       typeof req.query.search === "string"
         ? req.query.search.trim().slice(0, 100)
@@ -312,18 +314,29 @@ router.get(
     const skip = (page - 1) * take;
 
     const status = req.query.status === "voided" ? "voided" : "active";
+    const isAdmin = req.user?.role?.trim().toLowerCase() === "admin";
+    if (status === "voided" && !isAdmin) {
+      res.status(403).json({
+        success: false,
+        message: "Forbidden. Admin privileges required to view voided members.",
+      });
+      return;
+    }
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     try {
-      // Safely purge voided members older than 30 days who have no linked financial/clinical records.
-      await prisma.customer.deleteMany({
-        where: {
-          voidedAt: { lt: thirtyDaysAgo },
-          bills: { none: {} },
-          patients: { none: {} },
-          procedureInvoices: { none: {} },
-        },
-      });
+      // Keep the existing 30-day cleanup limited to administrator requests.
+      // Reading the active directory as staff must not delete customer data.
+      if (isAdmin) {
+        await prisma.customer.deleteMany({
+          where: {
+            voidedAt: { lt: thirtyDaysAgo },
+            bills: { none: {} },
+            patients: { none: {} },
+            procedureInvoices: { none: {} },
+          },
+        });
+      }
 
       // Membership directory excludes legacy non-member profiles.
       const where = {
@@ -390,15 +403,15 @@ router.get(
 );
 
 /**
- * Admin-only customer history.
+ * Registered member history for authenticated staff and admins.
  * POS and OPD retain independent financial and medical records.
  * Dates are interpreted as Nepal calendar dates (AD).
  */
 router.get(
   "/:id/history",
   requireAuth,
-  requireAdmin,
-  async (req: Request, res: Response): Promise<void> => {
+  requireMembershipAccess,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
       res.status(400).json({
@@ -472,6 +485,8 @@ router.get(
           id,
           membershipNumber: { not: null },
           memberSince: { not: null },
+          // Staff cannot access voided memberships by guessing an ID.
+          ...(req.user?.role?.trim().toLowerCase() === "admin" ? {} : { voidedAt: null }),
         },
         select: {
           id: true,

@@ -121,7 +121,7 @@ const PharmacyAppContent: React.FC = () => {
   // In-memory, one-time handoff. Never put patient/customer data in URLs or browser storage.
   const [memberHandoff, setMemberHandoff] = useState<MemberHandoff | null>(null);
   const useMemberIn = (member: RegisteredMemberHandoff, destination: MemberDestination) => {
-    if (!isAdmin || !member.membershipNumber || !member.memberSince) return;
+    if (!member.membershipNumber || !member.memberSince) return;
     setMemberHandoff({ nonce: crypto.randomUUID(), destination, member });
     setActiveTab(destination === 'pos' ? 'pos' : 'clinic');
   };
@@ -135,10 +135,8 @@ const PharmacyAppContent: React.FC = () => {
   }, [activeTab]);
 
   /*
-   * Staff users should only have access to:
-   *
-   * - POS
-   * - Sales History
+   * Staff can access POS, Sales History, Credit, Clinic and Memberships.
+   * Keep inventory, reports, settings and user administration admin-only.
    */
   useEffect(() => {
     if (!isAuthenticated) {
@@ -150,7 +148,8 @@ const PharmacyAppContent: React.FC = () => {
         activeTab !== 'pos' &&
         activeTab !== 'sales_history' &&
         activeTab !== 'customer_credit' &&
-        activeTab !== 'clinic'
+        activeTab !== 'clinic' &&
+        activeTab !== 'customers'
       ) {
         setActiveTab('pos');
       }
@@ -296,9 +295,10 @@ const PharmacyAppContent: React.FC = () => {
                   <CustomerCreditView />
                 )}
 
-                {/* Admin Customer Directory */}
-                {activeTab === 'customers' &&
-                  (isAdmin ? <CustomersView onUseMember={useMemberIn} /> : <PosView />)}
+                {/* Memberships: staff/admin registration, directory and history. */}
+                {activeTab === 'customers' && (
+                  <CustomersView onUseMember={useMemberIn} />
+                )}
 
                 {/* Clinic / OPD */}
 

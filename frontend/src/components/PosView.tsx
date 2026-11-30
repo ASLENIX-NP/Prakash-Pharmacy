@@ -2168,7 +2168,7 @@ export const PosView: React.FC<MemberHandoffProps> = ({ memberHandoff, onMemberH
 
               {paymentMode === 'credit' && !selectedCreditMember && (
                 <p className="mt-2 text-xs font-semibold text-rose-700">
-                  Credit requires a registered member. Search by phone and click Use Member Details, or register the customer under Memberships (Admin).
+                  Credit requires a registered member. Search by phone and click Use Member Details, or register the customer under Memberships.
                 </p>
               )}
 

@@ -149,8 +149,6 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
   const invalidRange = Boolean(range.from && range.to && range.from > range.to);
 
   useEffect(() => {
-    if (!isAdmin) return;
-
     if (
       activeDirectorySearch === 'phone' &&
       phoneSearch.length > 0 &&
@@ -187,12 +185,12 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [
-    isAdmin, search, phoneSearch, activeDirectorySearch,
+    search, phoneSearch, activeDirectorySearch,
     directoryPage, directoryRefresh
   ]);
 
   useEffect(() => {
-    if (!isAdmin || !selected) return;
+    if (!selected) return;
     if (invalidRange) { setHistory(null); return; }
     const controller = new AbortController();
     setHistory(null);
@@ -221,7 +219,12 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
       }
     })();
     return () => controller.abort();
-  }, [isAdmin, selected, posPage, opdPage, procPage, range.from, range.to, invalidRange]);
+  }, [selected, posPage, opdPage, procPage, range.from, range.to, invalidRange]);
+
+  // If a user loses admin privileges while on the voided tab, leave it.
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'voided') setActiveTab('register');
+  }, [isAdmin, activeTab]);
 
   const changePeriod = (next: Period) => { setPeriod(next); setPosPage(1); setOpdPage(1); setProcPage(1); };
   const choose = (customer: Customer) => {
@@ -255,7 +258,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
   }, [isAdmin, activeTab, voidedPage, directoryRefresh]);
 
   const handleVoidMember = async () => {
-    if (!selected || voidSubmitting) return;
+    if (!isAdmin || !selected || voidSubmitting) return;
     setVoidSubmitting(true);
     setVoidError('');
     try {
@@ -280,7 +283,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
   };
 
   const handleRestoreMember = async (customer: Customer) => {
-    if (restoringId !== null) return;
+    if (!isAdmin || restoringId !== null) return;
     setRestoringId(customer.id);
     setVoidedError('');
     try {
@@ -320,8 +323,6 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
     );
   }, [history]);
 
-  if (!isAdmin) return <p className="p-4 text-sm text-rose-700">Customer records are restricted to administrators.</p>;
-
   return (
     <div className="space-y-5">
       <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -329,7 +330,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
           <UsersRound className="h-7 w-7 text-teal-700" />
           <div>
             <h1 className="text-xl font-extrabold text-slate-900">Membership Management</h1>
-            <p className="text-sm text-slate-500">Register members, then send their details straight to POS, OPD or Procedures. Admin access only.</p>
+            <p className="text-sm text-slate-500">Register members, search membership history and send verified details to POS, OPD or Procedures.</p>
           </div>
         </div>
       </header>
@@ -373,7 +374,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
           Member Details
         </button>
 
-        <button
+        {isAdmin && <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'voided'}
@@ -392,7 +393,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
           }`}
         >
           Voided Members (30 Days)
-        </button>
+        </button>}
       </div>
       {voidNotice && (
         <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
@@ -586,7 +587,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
                     <p className="text-sm text-slate-600">Phone: {selected.phone}</p>
                     <p className="text-sm text-slate-600">Address: {selected.address || 'Not recorded'}</p>
                   </div>
-                  {selected.membershipNumber && !voidingOpen && (
+                  {isAdmin && selected.membershipNumber && !voidingOpen && (
                     <button
                       type="button"
                       onClick={() => {
@@ -601,7 +602,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
                   )}
                 </div>
 
-                {voidingOpen && (
+                {isAdmin && voidingOpen && (
                   <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 space-y-3">
                     <p className="text-sm font-bold text-rose-900">
                       Void {selected.name} ({selected.membershipNumber})?
@@ -876,7 +877,7 @@ export const CustomersView: React.FC<Props> = ({ onUseMember }) => {
       </div>
       )}
 
-      {activeTab === 'voided' && (
+      {isAdmin && activeTab === 'voided' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">Voided Members (30-Day Retention)</h2>

@@ -85,7 +85,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'customers',
       label: 'Memberships',
       shortCode: 'MB',
-      adminOnly: true,
       tone: 'bg-indigo-50 text-indigo-700 border-indigo-100',
       toneActive: 'bg-gradient-to-br from-indigo-500 to-indigo-700 text-white border-transparent',
     },
