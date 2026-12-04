@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, FileDown, Printer, X } from 'lucide-react';
 import { usePharmacy } from '../context/PharmacyContext';
+import { CLINIC_BILL_NAME, CLINIC_HMC_REG_NO } from '../utils/clinicInvoiceIdentity';
 import prakashLogo from '../assets/pharmacy-login-logo.png';
 import NepaliDate from 'nepali-date-converter';
 
@@ -43,7 +44,7 @@ const escapeHtml = (value: unknown): string => String(value ?? '')
 const currency = (amount: number): string =>
   `Rs. ${Number(amount).toLocaleString('en-NP', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Only use safe image URL schemes in HTML attributes inside the print frame. */
+/** Only allow supported image URL schemes in the print frame. */
 const safeLogoUrl = (value: string, fallback: string): string => {
   const url = value.trim();
   if (/^(https?:\/\/|\/[^/]|data:image\/(?:png|jpe?g|webp|gif);base64,)/i.test(url)) return url;
@@ -111,7 +112,7 @@ const buildBillDocument = (
     hour12: false,
   });
 
-  const storeName = escapeHtml(settings.storeName || 'Prakash Pharmacy');
+  const storeName = escapeHtml(CLINIC_BILL_NAME);
   const logoUrl = escapeHtml(
     safeLogoUrl(settings.storeLogo || '', prakashLogo)
   );
@@ -447,7 +448,7 @@ tr { break-inside: avoid; }
 <main class="sheet">
 
 <header class="brand">
-  <img src="${logoUrl}" alt="Prakash Pharmacy logo">
+  <img src="${logoUrl}" alt="Clinic logo">
 
   <div class="bill-kind">PROCEDURE BILL</div>
 
@@ -457,13 +458,13 @@ tr { break-inside: avoid; }
     ? `<p>${escapeHtml(settings.address)}</p>`
     : ''}
 
-  ${settings.phoneNumber || settings.emailId
+  ${settings.phoneNumber || settings.emailId.trim()
     ? `<p>${settings.phoneNumber
         ? `Phone: ${escapeHtml(settings.phoneNumber)}`
-        : ''}${settings.phoneNumber && settings.emailId
+        : ''}${settings.phoneNumber && settings.emailId.trim()
         ? ' | '
-        : ''}${settings.emailId
-        ? `Email: ${escapeHtml(settings.emailId)}`
+        : ''}${settings.emailId.trim()
+        ? `Email: ${escapeHtml(settings.emailId.trim())}`
         : ''}</p>`
     : ''}
 
@@ -472,9 +473,7 @@ tr { break-inside: avoid; }
       ? `<span>PAN: ${escapeHtml(settings.panNumber)}</span>`
       : ''}
 
-    ${settings.ddaLicenceNumber
-      ? `<span>DDA: ${escapeHtml(settings.ddaLicenceNumber)}</span>`
-      : ''}
+    <span>HMC REG NO.: ${escapeHtml(CLINIC_HMC_REG_NO)}</span>
 
     <span>${settings.vatRegistered
       ? 'VAT Registered'

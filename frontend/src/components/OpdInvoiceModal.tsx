@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { usePharmacy } from '../context/PharmacyContext';
 import NepaliDate from 'nepali-date-converter';
+import { CLINIC_BILL_NAME, CLINIC_HMC_REG_NO } from '../utils/clinicInvoiceIdentity';
 import prakashLogo from '../assets/pharmacy-login-logo.png';
 
 export interface OpdBillVisit {
@@ -304,30 +305,27 @@ export const OpdInvoiceModal: React.FC<OpdInvoiceModalProps> = ({
               <div className="text-center border-b border-dashed border-slate-900 pb-2 space-y-0.5">
                 <img
                   src={settings.storeLogo || prakashLogo}
-                  alt={`${settings.storeName || 'Clinic'} logo`}
+                  alt="Clinic logo"
                   className="mx-auto mb-1 h-12 max-w-24 object-contain"
                 />
                 <h2 className="text-[10px] font-black tracking-wide uppercase text-slate-700">
                   OPD CASH RECEIPT (ओ.पि.डि. रसिद)
                 </h2>
                 <h1 className="text-sm font-black text-slate-900 leading-tight">
-                  {settings.storeName}
+                  {CLINIC_BILL_NAME}
                 </h1>
                 <p className="text-[9.5px] text-slate-700 font-medium">
                   {settings.address}
                 </p>
                 <p className="text-[9px] text-slate-600">
                   Phone: {settings.phoneNumber}
+                  {settings.emailId.trim() && ` | Email: ${settings.emailId.trim()}`}
                 </p>
                 <div className="flex items-center justify-center gap-1.5 text-[9px] font-mono font-bold pt-0.5">
                   <span className="border border-slate-300 px-1 py-0.5 rounded bg-slate-50">
                     PAN: {settings.panNumber}
                   </span>
-                  {settings.ddaLicenceNumber && (
-                    <span className="border border-slate-300 px-1 py-0.5 rounded bg-slate-50">
-                      DDA: {settings.ddaLicenceNumber}
-                    </span>
-                  )}
+                  <span className="border border-slate-300 px-1 py-0.5 rounded bg-slate-50">HMC REG NO.: {CLINIC_HMC_REG_NO}</span>
                 </div>
               </div>
 
@@ -521,31 +519,27 @@ export const OpdInvoiceModal: React.FC<OpdInvoiceModalProps> = ({
               <div className="text-center border-b-2 border-slate-900 pb-2.5 space-y-1">
                 <img
                   src={settings.storeLogo || prakashLogo}
-                  alt={`${settings.storeName || 'Clinic'} logo`}
+                  alt="Clinic logo"
                   className="mx-auto mb-1 h-40 max-w-64 scale-110 object-contain"
                 />
                 <h2 className="text-xs font-black tracking-wider uppercase text-slate-800">
                   OPD CASH RECEIPT / CLINIC BILL (ओ.पि.डि. रसिद)
                 </h2>
                 <h1 className="text-lg font-black text-slate-900 leading-tight">
-                  {settings.storeName}
+                  {CLINIC_BILL_NAME}
                 </h1>
                 <p className="text-[11px] text-slate-700 font-medium">
                   {settings.address}
                 </p>
                 <p className="text-[10px] text-slate-600">
                   Phone: {settings.phoneNumber}
-                  {settings.emailId && ` | Email: ${settings.emailId}`}
+                  {settings.emailId.trim() && ` | Email: ${settings.emailId.trim()}`}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono font-bold pt-0.5">
                   <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
                     PAN: {settings.panNumber}
                   </span>
-                  {settings.ddaLicenceNumber && (
-                    <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
-                      DDA: {settings.ddaLicenceNumber}
-                    </span>
-                  )}
+                  <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">HMC REG NO.: {CLINIC_HMC_REG_NO}</span>
                   <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
                     OPD / CLINICAL SERVICES
                   </span>

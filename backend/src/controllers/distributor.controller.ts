@@ -21,6 +21,9 @@ class DistributorValidationError extends Error {
 const roundMoney = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100) / 100;
 
+const normalizeStockistName = (value: unknown): string =>
+  String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en-US');
+
 export const formatDistributorResponse = (distributor: any) => {
   return {
     id: formatDistributorCode(distributor.id),
@@ -142,7 +145,7 @@ export const createDistributor = async (req: Request, res: Response): Promise<vo
       notes,
     } = req.body;
 
-    const cleanName = String(name || "").trim();
+    const cleanName = String(name || "").replace(/\s+/g, " ").trim();
     if (!cleanName) {
       res.status(400).json({ success: false, message: "Distributor name is required." });
       return;
@@ -178,34 +181,24 @@ export const createDistributor = async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    // Optional uniqueness warning for name; reactivate if previously marked inactive
-    const existing = await prisma.distributor.findFirst({
-      where: { name: { equals: cleanName, mode: "insensitive" } },
+    // Create must not silently reactivate duplicates or treat case/spacing as
+    // a new company. A shared PAN is also a strong duplicate indicator.
+    const registered = await prisma.distributor.findMany({
+      select: { id: true, name: true, pannumber: true },
     });
-    if (existing) {
-      if (String(existing.status || "").toLowerCase() !== "active") {
-        const reactivated = await prisma.distributor.update({
-          where: { id: existing.id },
-          data: {
-            status: "active",
-            phone: cleanPhone || existing.phone,
-            pannumber: cleanPan || existing.pannumber,
-            email: cleanEmail || existing.email,
-            address: address ? String(address).trim() : existing.address,
-            contactPerson: contactPerson ? String(contactPerson).trim() : existing.contactPerson,
-            creditLimit: parsedCreditLimit > 0 ? parsedCreditLimit : existing.creditLimit,
-          },
-        });
-        res.status(200).json({
-          success: true,
-          message: `Distributor "${cleanName}" was previously inactive and has been reactivated successfully.`,
-          data: formatDistributorResponse(reactivated),
-        });
-        return;
-      }
+    const sameName = registered.find(d => normalizeStockistName(d.name) === normalizeStockistName(cleanName));
+    if (sameName) {
       res.status(409).json({
         success: false,
-        message: `Distributor "${cleanName}" already exists.`,
+        message: `A stockist with the same name already exists (ID ${sameName.id}). Review/Edit that record rather than creating another.`,
+      });
+      return;
+    }
+    const samePan = cleanPan && registered.find(d => d.pannumber === cleanPan);
+    if (samePan) {
+      res.status(409).json({
+        success: false,
+        message: `This PAN already belongs to stockist ID ${samePan.id}. Review the existing record.`,
       });
       return;
     }
@@ -268,20 +261,18 @@ export const updateDistributor = async (req: Request, res: Response): Promise<vo
 
     const data: any = {};
     if (name !== undefined) {
-      const cleanName = String(name).trim();
+      const cleanName = String(name).replace(/\s+/g, " ").trim();
       if (!cleanName) {
         res.status(400).json({ success: false, message: "Distributor name cannot be empty." });
         return;
       }
-      const duplicateName = await prisma.distributor.findFirst({
-        where: {
-          id: { not: id },
-          name: { equals: cleanName, mode: "insensitive" },
-        },
-        select: { id: true },
+      const knownStockists = await prisma.distributor.findMany({
+        where: { id: { not: id } },
+        select: { id: true, name: true },
       });
+      const duplicateName = knownStockists.find(d => normalizeStockistName(d.name) === normalizeStockistName(cleanName));
       if (duplicateName) {
-        res.status(409).json({ success: false, message: `Distributor "${cleanName}" already exists.` });
+        res.status(409).json({ success: false, message: `The name is already used by stockist ID ${duplicateName.id}.` });
         return;
       }
       data.name = cleanName;
@@ -299,6 +290,16 @@ export const updateDistributor = async (req: Request, res: Response): Promise<vo
       if (cleanPan && !/^\d{9}$/.test(cleanPan)) {
         res.status(400).json({ success: false, message: "Distributor PAN must contain exactly 9 digits." });
         return;
+      }
+      if (cleanPan) {
+        const duplicatePan = await prisma.distributor.findFirst({
+          where: { id: { not: id }, pannumber: cleanPan },
+          select: { id: true },
+        });
+        if (duplicatePan) {
+          res.status(409).json({ success: false, message: `This PAN already belongs to stockist ID ${duplicatePan.id}.` });
+          return;
+        }
       }
       data.pannumber = cleanPan || null;
     }
