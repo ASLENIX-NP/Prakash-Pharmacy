@@ -231,91 +231,30 @@ async function resolveRack(
   return rack.id;
 }
 
-async function resolveDistributor(
-  item: AnyRecord
-): Promise<number | null> {
-  const rawDistId =
-    item.distributorId ??
-    item.supplierId ??
-    item.distributor?.id;
-
-  if (rawDistId !== undefined && rawDistId !== null) {
-    const rawValue = String(rawDistId).trim().toLowerCase();
-
-    if (
-      rawValue === "null" ||
-      rawValue === "unassigned" ||
-      rawValue === ""
-    ) {
-      return null;
+async function resolveDistributor(item: AnyRecord): Promise<number | null> {
+  const rawId = item.distributorId ?? item.supplierId ?? item.distributor?.id;
+  if (rawId === undefined || rawId === null || String(rawId).trim() === '') {
+    // Legacy spreadsheet supplier names must never create a new distributor.
+    if (cleanString(item.distributorName ?? item.supplierName ?? item.stockistName ?? item.supplier)) {
+      throw new Error('Select a registered stockist by ID. Supplier names in Excel are not accepted.');
     }
-
-    const match = String(rawDistId).match(/\d+/);
-
-    if (match) {
-      const id = Number.parseInt(match[0], 10);
-
-      let existing = await prisma.distributor.findUnique({
-        where: { id },
-      });
-
-      if (existing) {
-        if (String(existing.status || "").toLowerCase() !== "active") {
-          existing = await prisma.distributor.update({
-            where: { id: existing.id },
-            data: { status: "active" },
-          });
-        }
-        return existing.id;
-      }
-    }
-  }
-
-  const distName = cleanString(
-    item.distributorName ??
-    item.supplierName ??
-    item.stockistName ??
-    item.distributor ??
-    item.supplier
-  );
-
-  if (
-    !distName ||
-    distName.toLowerCase() === "unassigned" ||
-    distName.toLowerCase() === "none"
-  ) {
     return null;
   }
 
-  let dist = await prisma.distributor.findFirst({
-    where: {
-      name: { equals: distName, mode: "insensitive" },
-      status: "active",
-    },
-  });
+  const rawValue = String(rawId).trim();
+  const match = /^(?:dist-|distributor-)?(\d+)$/i.exec(rawValue);
+  if (!match) throw new Error('Invalid stockist ID. Select an existing supplier.');
 
-  if (!dist) {
-    const inactiveDist = await prisma.distributor.findFirst({
-      where: { name: { equals: distName, mode: "insensitive" } },
-    });
-    if (inactiveDist) {
-      dist = await prisma.distributor.update({
-        where: { id: inactiveDist.id },
-        data: { status: "active" },
-      });
-    } else {
-      dist = await prisma.distributor.create({
-        data: {
-          name: distName,
-          phone: "9800000000",
-          address: "Makwanpur, Nepal",
-          status: "active",
-        },
-      });
-    }
+  const id = Number(match[1]);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new Error('Invalid stockist ID.');
   }
-
-  return dist.id;
+  const existing = await prisma.distributor.findUnique({ where: { id } });
+  if (!existing) throw new Error('Selected stockist does not exist.');
+  if (String(existing.status || '').toLowerCase() !== 'active') {
+    throw new Error('Selected stockist is inactive. Reactivate it in Stockist Management.');
+  }
+  return existing.id;
 }
 
 

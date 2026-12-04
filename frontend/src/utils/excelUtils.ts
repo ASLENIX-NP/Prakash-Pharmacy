@@ -22,7 +22,6 @@ export async function downloadMedicineExcelTemplate(): Promise<void> {
       { value: 'Units Per Pack', ...HEADER_STYLE },
       { value: 'Purchase Cost Price', ...HEADER_STYLE },
       { value: 'MRP / Selling Price', ...HEADER_STYLE },
-      { value: 'Stockist / Supplier', ...HEADER_STYLE },
       { value: 'Reorder Alert Level', ...HEADER_STYLE },
       { value: 'Shelf / Rack Location', ...HEADER_STYLE },
       { value: '13% VAT Applicable (YES/NO)', ...HEADER_STYLE },
@@ -40,7 +39,6 @@ export async function downloadMedicineExcelTemplate(): Promise<void> {
       { type: Number, value: 10 },
       { type: Number, value: 75.00 },
       { type: Number, value: 105.00 },
-      { type: String, value: 'Kathmandu Pharma Distributors' },
       { type: Number, value: 15 },
       { type: String, value: 'Rack A-2' },
       { type: String, value: 'NO' },
@@ -58,7 +56,6 @@ export async function downloadMedicineExcelTemplate(): Promise<void> {
       { type: Number, value: 1 },
       { type: Number, value: 115.00 },
       { type: Number, value: 165.00 },
-      { type: String, value: 'Kathmandu Pharma Distributors' },
       { type: Number, value: 8 },
       { type: String, value: 'Ointment Shelf 1' },
       { type: String, value: 'YES' },
@@ -78,7 +75,6 @@ export async function downloadMedicineExcelTemplate(): Promise<void> {
     { width: 16 }, // Units per pack
     { width: 18 }, // Cost price
     { width: 20 }, // MRP
-    { width: 30 }, // Supplier
     { width: 18 }, // Reorder Level
     { width: 22 }, // Rack Location
     { width: 26 }, // VAT status
@@ -132,9 +128,6 @@ const FIELD_ALIASES = {
   ],
   mrpPrice: [
     'mrpprice', 'mrpsellingprice', 'sellingprice', 'salesprice', 'salerate', 'mrp', 'sp', 'retailprice', 'maximumretailprice'
-  ],
-  supplierName: [
-    'stockistsupplier', 'suppliername', 'supplier', 'stockist', 'distributor', 'distributorname', 'vendor', 'wholesaler', 'company', 'agency', 'manufacturer', 'mfg'
   ],
   reorderLevel: [
     'reorderalertlevel', 'reorderlevel', 'alertlevel', 'minstock', 'minimumstock'
@@ -418,14 +411,12 @@ export async function parseMedicinesFromExcel(file: File): Promise<{
       const costPriceResult = findRowValue(rowMap, FIELD_ALIASES.costPrice);
       const amountResult = findRowValue(rowMap, FIELD_ALIASES.amount);
       const mrpPriceResult = findRowValue(rowMap, FIELD_ALIASES.mrpPrice);
-      const supplierResult = findRowValue(rowMap, FIELD_ALIASES.supplierName);
       const reorderLevelResult = findRowValue(rowMap, FIELD_ALIASES.reorderLevel);
       const rackResult = findRowValue(rowMap, FIELD_ALIASES.rackLocation);
       const vatResult = findRowValue(rowMap, FIELD_ALIASES.isVatApplicable);
       const prescriptionResult = findRowValue(rowMap, FIELD_ALIASES.prescriptionRequired);
       const freePacksResult = findRowValue(rowMap, FIELD_ALIASES.freePacks);
       const discountPercentResult = findRowValue(rowMap, FIELD_ALIASES.discountPercent);
-      const creditLimitResult = findRowValue(rowMap, FIELD_ALIASES.creditLimit);
       const notesResult = findRowValue(rowMap, FIELD_ALIASES.notes);
 
       const parsedPrescription =
@@ -569,7 +560,8 @@ export async function parseMedicinesFromExcel(file: File): Promise<{
         isVatApplicable: vatResult.found,
         prescriptionRequired: prescriptionResult.found,
         notes: notesResult.found,
-        supplierName: supplierResult.found,
+        // Supplier identity comes only from the selected registered stockist, not Excel.
+        supplierName: false,
         freePacks: freePacksResult.found,
       };
 
@@ -586,7 +578,7 @@ export async function parseMedicinesFromExcel(file: File): Promise<{
         costPrice,
         mrpPrice,
         supplierId: '',
-        supplierName: supplierResult.found ? String(supplierResult.value).trim() : '',
+        supplierName: '',
         reorderLevel: reorderLevelResult.found
           ? Math.round(parseCleanNumber(reorderLevelResult.value).value)
           : 15,
@@ -594,7 +586,7 @@ export async function parseMedicinesFromExcel(file: File): Promise<{
         isVatApplicable: parseVat(vatResult.value).value,
         prescriptionRequired: parsedPrescription.value,
         notes: notesResult.found ? String(notesResult.value).trim() : undefined,
-        supplierCreditLimit: creditLimitResult.found ? parseCleanNumber(creditLimitResult.value).value : undefined,
+        supplierCreditLimit: undefined,
         freePacks: rawFreePacks > 0 ? rawFreePacks : 0,
         discountPercent: rawDiscountPercent > 0 ? rawDiscountPercent : 0,
         providedFields,

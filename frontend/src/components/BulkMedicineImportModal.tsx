@@ -30,7 +30,7 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
   onSuccess
 }) => {
   const { showToast } = useDialog();
-  const { stockists, addStockist, addPurchaseInvoice, bulkImportMedicines } = usePharmacy();
+  const { stockists, addPurchaseInvoice, bulkImportMedicines } = usePharmacy();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -53,14 +53,7 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
 
   // Wholesaler Bill Import Configuration
   const [importType, setImportType] = useState<'bill' | 'catalog'>('bill');
-  const [billDistributorMode, setBillDistributorMode] = useState<'existing' | 'new'>('existing');
   const [selectedDistributorId, setSelectedDistributorId] = useState<string>('');
-  const [newDistributorName, setNewDistributorName] = useState('');
-  const [newDistributorPhone, setNewDistributorPhone] = useState('');
-  const [newDistributorPan, setNewDistributorPan] = useState('');
-  const [newDistributorCreditLimit, setNewDistributorCreditLimit] = useState<number | string>(200000);
-  const [newDistributorAddress, setNewDistributorAddress] = useState('Hetauda, Makwanpur');
-  const [newDistributorContactPerson, setNewDistributorContactPerson] = useState('');
   const [billInvoiceNumber, setBillInvoiceNumber] = useState('');
   const [billDate, setBillDate] = useState(() => localDateString());
   const [billPaymentMode, setBillPaymentMode] = useState<'credit' | 'cash'>('credit');
@@ -142,6 +135,7 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
     setImportErrors([]);
     setImportResult(null);
     setBillInvoiceNumber('');
+    setSelectedDistributorId('');
     setBillDiscountValue('');
     setCustomChargeValue('');
     onClose();
@@ -172,27 +166,9 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
         nextMonth.setDate(nextMonth.getDate() + 30);
         setBillDueDate(localDateString(nextMonth));
 
-        const sheetSuppliers = Array.from(new Set(res.success.map(item => item.supplierName?.trim()).filter(Boolean) as string[]));
-        if (sheetSuppliers.length > 1) {
-          setImportType('catalog');
-        } else if (sheetSuppliers.length === 1) {
-          const detectedSupplier = sheetSuppliers[0];
-          const match = stockists.find(s => s.name.toLowerCase() === detectedSupplier.toLowerCase());
-          if (match) {
-            setSelectedDistributorId(match.id);
-            setBillDistributorMode('existing');
-          } else {
-            setBillDistributorMode('new');
-            setNewDistributorName(detectedSupplier);
-            const detectedCredit = res.success.find(it => it.supplierCreditLimit && it.supplierCreditLimit > 0)?.supplierCreditLimit;
-            if (detectedCredit) {
-              setNewDistributorCreditLimit(detectedCredit);
-            }
-          }
-        } else if (!selectedDistributorId && stockists.length > 0) {
-          const firstActive = stockists.find(s => !s.status || s.status.toLowerCase() === 'active') || stockists[0];
-          setSelectedDistributorId(firstActive.id);
-        }
+        // Workbook supplier-name/credit-limit columns are intentionally ignored.
+        // The user must explicitly choose a registered stockist in the dropdown.
+
       }
     } catch (err: any) {
       setImportErrors([{ row: 0, reason: err.message || 'Failed to parse Excel file' }]);
@@ -207,6 +183,17 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
 
     try {
       setIsSubmittingImport(true);
+
+      // No implicit first stockist, name matching, or supplier creation from Excel.
+      const selectedStockist = stockists.find(s => s.id === selectedDistributorId);
+      if (!selectedStockist) {
+        showToast('Choose an existing stockist from the dropdown before importing.', 'warning', 'Stockist Required');
+        return;
+      }
+      if (selectedStockist.status && selectedStockist.status.toLowerCase() !== 'active') {
+        showToast('The selected stockist is inactive. Reactivate it in Stockist Management first.', 'warning', 'Inactive Stockist');
+        return;
+      }
 
       if (importType === 'bill') {
         if (!billInvoiceNumber.trim()) {
@@ -237,43 +224,9 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
           }
         }
 
-        let finalStockistId = selectedDistributorId;
-        let finalStockistName = '';
-        let finalStockistPan = '';
-
-        if (billDistributorMode === 'new') {
-          if (!newDistributorName.trim()) {
-            showToast('Please specify the Distributor / Wholesaler Name.', 'warning', 'Validation');
-            setIsSubmittingImport(false);
-            return;
-          }
-          const parsedCreditLimit = Number(newDistributorCreditLimit);
-          const finalCreditLimit = !isNaN(parsedCreditLimit) && parsedCreditLimit >= 0 ? parsedCreditLimit : 200000;
-
-          const created = await addStockist({
-            name: newDistributorName.trim(),
-            phone: newDistributorPhone.trim() || '9800000000',
-            panNumber: newDistributorPan.trim() || '',
-            address: newDistributorAddress.trim() || 'Hetauda, Makwanpur',
-            contactPerson: newDistributorContactPerson.trim() || '',
-            creditLimit: finalCreditLimit,
-            email: ''
-          });
-          finalStockistId = created.id;
-          finalStockistName = created.name;
-          finalStockistPan = created.panNumber || '';
-        } else {
-          const firstActive = stockists.find(s => !s.status || s.status.toLowerCase() === 'active');
-          const existing = stockists.find(s => s.id === selectedDistributorId || String((s as any).distributorId) === String(selectedDistributorId)) || firstActive || stockists[0];
-          if (!existing) {
-            showToast('Please select or create a Distributor.', 'warning', 'Validation');
-            setIsSubmittingImport(false);
-            return;
-          }
-          finalStockistId = existing.id;
-          finalStockistName = existing.name;
-          finalStockistPan = existing.panNumber || '';
-        }
+        const finalStockistId = selectedStockist.id;
+        const finalStockistName = selectedStockist.name;
+        const finalStockistPan = selectedStockist.panNumber || '';
 
         const invNum = billInvoiceNumber.trim();
 
@@ -339,7 +292,17 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
         setImportErrors([]);
         onSuccess?.();
       } else {
-        const res = await bulkImportMedicines(parsedImportItems, importMode);
+        const itemsWithStockist = parsedImportItems.map(item => ({
+          ...item,
+          supplierId: selectedStockist.id,
+          supplierName: selectedStockist.name,
+          providedFields: {
+            ...(item.providedFields || {}),
+            supplierId: true,
+            supplierName: false,
+          },
+        }));
+        const res = await bulkImportMedicines(itemsWithStockist, importMode);
         setImportResult({
           message: res.message,
           summary: res.summary,
@@ -471,160 +434,46 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
               </button>
             </div>
 
-            {/* Wholesaler Details (for bill mode) */}
+            {/* Stockist is always chosen explicitly; the spreadsheet never names or creates it. */}
+            <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
+              <label htmlFor="excel-import-stockist" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Building className="w-3.5 h-3.5 text-teal-600" />
+                <span>Registered Stockist / Supplier: *</span>
+              </label>
+              <select
+                id="excel-import-stockist"
+                value={selectedDistributorId}
+                onChange={(e) => setSelectedDistributorId(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-hidden"
+              >
+                <option value="">-- Select an existing stockist --</option>
+                {stockists.filter(s => !s.status || s.status.toLowerCase() === 'active').map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.panNumber ? `(PAN: ${s.panNumber})` : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-600">
+                Register new suppliers under Stockist Management first. Stockist names and credit limits in Excel files are ignored.
+              </p>
+              {importType === 'bill' && selectedDistributorId && (() => {
+                const selected = stockists.find(s => s.id === selectedDistributorId);
+                if (!selected) return null;
+                const available = Math.max(0, selected.creditLimit - selected.currentBalance);
+                return (
+                  <div className="rounded-lg border border-teal-200 bg-white p-2 text-[11px] text-slate-700">
+                    Credit limit: Rs. {selected.creditLimit.toLocaleString()} · Current payable: Rs. {selected.currentBalance.toLocaleString()} · Available credit: Rs. {available.toLocaleString()}
+                    {billPaymentMode === 'credit' && selected.creditLimit > 0 && billCalculations.grandTotal > available && (
+                      <span className="ml-2 font-bold text-rose-700">Bill exceeds available credit.</span>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Existing invoice details are needed only for a purchase bill. */}
             {importType === 'bill' && (
               <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Building className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Distributor / Wholesaler: *</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setBillDistributorMode(billDistributorMode === 'existing' ? 'new' : 'existing')}
-                    className="text-[11px] font-bold text-teal-700 hover:text-teal-800 cursor-pointer"
-                  >
-                    {billDistributorMode === 'existing' ? '+ Register New Distributor' : '← Pick Existing Distributor'}
-                  </button>
-                </div>
-
-                {billDistributorMode === 'existing' ? (
-                  <div className="space-y-2">
-                    <select
-                      value={selectedDistributorId}
-                      onChange={(e) => setSelectedDistributorId(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-hidden"
-                    >
-                      {stockists.length === 0 && <option value="">No distributors registered yet (Click + Register New)</option>}
-                      {stockists.map(s => {
-                        const isInactive = Boolean(s.status && s.status.toLowerCase() !== 'active');
-                        return (
-                          <option key={s.id} value={s.id}>
-                            {s.name} {s.panNumber ? `(PAN: ${s.panNumber})` : ''} - Balance: Rs. {s.currentBalance.toLocaleString()} {isInactive ? ' • [Inactive]' : ' • [Active]'}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    {(() => {
-                      const firstActive = stockists.find(s => !s.status || s.status.toLowerCase() === 'active');
-                      const selectedStockist = stockists.find(s => s.id === selectedDistributorId || String((s as any).distributorId) === String(selectedDistributorId)) || firstActive || stockists[0];
-                      if (!selectedStockist) return null;
-                      const isStockistInactive = Boolean(selectedStockist.status && selectedStockist.status.toLowerCase() !== 'active');
-                      const availableCredit = Math.max(0, selectedStockist.creditLimit - selectedStockist.currentBalance);
-                      const isOverCredit = billPaymentMode === 'credit' && parsedImportItems.length > 0 && selectedStockist.creditLimit > 0 && billCalculations.grandTotal > availableCredit;
-                      return (
-                        <div className="space-y-2">
-                          {isStockistInactive && (
-                            <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 font-medium">
-                              ℹ️ Distributor <strong>{selectedStockist.name}</strong> was marked inactive and will be auto-reactivated upon importing this invoice.
-                            </div>
-                          )}
-                          <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-teal-50/70 border border-teal-200 text-xs">
-                            <div className="flex items-center gap-3">
-                              <div>
-                                <span className="text-[10px] text-slate-500 block">Credit Limit</span>
-                                <span className="font-bold font-mono text-slate-800">Rs. {selectedStockist.creditLimit.toLocaleString()}</span>
-                              </div>
-                              <div className="h-6 w-px bg-teal-200" />
-                              <div>
-                                <span className="text-[10px] text-slate-500 block">Current Liability</span>
-                                <span className={`font-bold font-mono ${selectedStockist.currentBalance > 0 ? 'text-rose-700' : 'text-slate-700'}`}>
-                                  Rs. {selectedStockist.currentBalance.toLocaleString()}
-                                </span>
-                              </div>
-                              <div className="h-6 w-px bg-teal-200" />
-                              <div>
-                                <span className="text-[10px] text-slate-500 block">Available Credit</span>
-                                <span className="font-bold font-mono text-teal-800">
-                                  Rs. {availableCredit.toLocaleString()}
-                                </span>
-                              </div>
-                            </div>
-                            {isOverCredit && (
-                              <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                                ⚠️ Bill exceeds available credit!
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  <div className="space-y-2.5 bg-white p-3 rounded-lg border border-slate-200">
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Distributor Name: *</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. ABC Pharma Distributors"
-                          value={newDistributorName}
-                          onChange={(e) => setNewDistributorName(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs text-slate-900"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Phone Number:</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. 9845012345"
-                          value={newDistributorPhone}
-                          onChange={(e) => setNewDistributorPhone(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-900"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">PAN Number:</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. 601234567"
-                          value={newDistributorPan}
-                          onChange={(e) => setNewDistributorPan(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-900"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-                      <div>
-                        <label className="block text-[10px] font-bold text-teal-800 mb-1 flex items-center justify-between">
-                          <span>Credit Limit (NPR): *</span>
-                          <span className="text-[9px] text-teal-600 font-normal">Udharo Limit</span>
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1000"
-                          placeholder="e.g. 200000"
-                          value={newDistributorCreditLimit}
-                          onChange={(e) => setNewDistributorCreditLimit(e.target.value)}
-                          className="w-full border border-teal-300 bg-teal-50/40 rounded px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:border-teal-600 focus:outline-hidden"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Depot Address:</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Hetauda-5, Makwanpur"
-                          value={newDistributorAddress}
-                          onChange={(e) => setNewDistributorAddress(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs text-slate-900"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Contact Person:</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Ram Shrestha"
-                          value={newDistributorContactPerson}
-                          onChange={(e) => setNewDistributorContactPerson(e.target.value)}
-                          className="w-full border border-slate-300 rounded px-2 py-1 text-xs text-slate-900"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 <div className="grid grid-cols-4 gap-2 pt-1 border-t border-slate-200/80">
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Bill / Invoice #: *</label>
@@ -907,11 +756,6 @@ export const BulkMedicineImportModal: React.FC<BulkMedicineImportModalProps> = (
                           <span className="font-semibold text-slate-900">{item.name}</span>
                           {item.genericName && <span className="text-slate-500 ml-1">({item.genericName})</span>}
                           {item.batchNumber && <span className="text-[10px] text-slate-400 font-mono ml-1.5">[{item.batchNumber}]</span>}
-                          {item.supplierName && (
-                            <span className="text-[10px] text-teal-800 bg-teal-50 border border-teal-200 px-1 py-0.2 rounded ml-1 font-medium">
-                              🏢 {item.supplierName}
-                            </span>
-                          )}
                         </div>
                         <div className="font-mono text-right">
                           <span className="text-slate-700">
